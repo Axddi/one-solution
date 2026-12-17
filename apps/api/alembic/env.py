@@ -1,14 +1,14 @@
 import asyncio
 
-from alembic import context
 from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from alembic import context
 from app.db import config
 from app.models import Base
 
 
-def include_name(name: str | None, type_: str, parent_names: dict[str, str]) -> bool:
+def include_name(name: str | None, type_: str, parent_names: object) -> bool:
     return type_ != "table" or name != "spatial_ref_sys"
 
 

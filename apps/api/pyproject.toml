@@ -31,3 +31,7 @@ line-length = 100
 python_version = "3.12"
 check_untyped_defs = true
 disable_error_code = ["import-untyped"]
+
+[tool.ruff.lint.per-file-ignores]
+# Frozen historical SQL concatenates a single CREATE INDEX statement.
+"alembic/versions/0001_marketplace.py" = ["ISC004"]

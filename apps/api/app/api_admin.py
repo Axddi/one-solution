@@ -8,7 +8,11 @@ from sqlalchemy import func, select
 
 from app import models as m
 from app.administration import (
-    change_price, change_role, record_refund, request_payout, transition_payout,
+    change_price,
+    change_role,
+    record_refund,
+    request_payout,
+    transition_payout,
     transition_technician,
 )
 from app.api_jobs import Paise, PositivePaise
@@ -16,7 +20,11 @@ from app.auth import ActiveActor, Db, require_permission
 from app.domain import audit
 from app.ledger import technician_balance
 from app.policy import (
-    Actor, hidden, require, require_customer_row, require_technician_row,
+    Actor,
+    hidden,
+    require,
+    require_customer_row,
+    require_technician_row,
 )
 
 router = APIRouter()

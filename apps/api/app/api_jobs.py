@@ -12,8 +12,13 @@ from app.domain import Conflict, audit, now
 from app.jobs import create_job, lock_job, transition_job
 from app.permissions import CUSTOMER, DISPATCH, SUPER, SUPPORT, TECH
 from app.policy import (
-    JOB_MONEY_FIELDS, Actor, hidden, require,
-    require_customer_row, require_job_view, technician_id,
+    JOB_MONEY_FIELDS,
+    Actor,
+    hidden,
+    require,
+    require_customer_row,
+    require_job_view,
+    technician_id,
 )
 from app.seed import PHONE_PATTERN
 

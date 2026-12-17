@@ -1,17 +1,20 @@
 from datetime import date
 
 import pytest
+from conftest import marketplace
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import models as m
 from app.administration import (
-    PAYOUT_TRANSITIONS, TECHNICIAN_TRANSITIONS, transition_payout, transition_technician,
+    PAYOUT_TRANSITIONS,
+    TECHNICIAN_TRANSITIONS,
+    transition_payout,
+    transition_technician,
 )
 from app.domain import Conflict
 from app.ledger import post_transfer
 from app.policy import Actor
-from conftest import marketplace
 
 pytestmark = pytest.mark.integration
 

@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,6 @@ def audit(
 ) -> None:
     db.add(m.AuditLog(
         actor_user_id=actor.user_id, actor_role=actor.role, action=action,
-        entity_type=getattr(type(entity), "__tablename__"), entity_id=entity.id, before=before, after=after,
+        entity_type=type(entity).__tablename__, entity_id=entity.id, before=before, after=after,
         ip=actor.ip,
     ))

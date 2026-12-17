@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import pytest
+from conftest import make_tech, marketplace
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -11,7 +12,6 @@ from app.domain import Conflict, now
 from app.jobs import JOB_TRANSITIONS, transition_job
 from app.ledger import technician_balance
 from app.policy import Actor
-from conftest import make_tech, marketplace
 
 pytestmark = pytest.mark.integration
 
@@ -50,6 +50,7 @@ async def test_completion(
         assert job.technician_earning_paise == earning
         assert job.payment_status == "paid"
         assert job.accepted_at and job.arrived_at and job.completed_at
+        assert job.assigned_at is not None
         assert job.requested_at <= job.assigned_at <= job.accepted_at <= job.arrived_at
         assert await technician_balance(db, fixture.tech.id) == balance
         entries = (await db.execute(select(m.LedgerEntry, m.WalletAccount.owner_type).join(
@@ -193,3 +194,11 @@ async def test_append_only(factory: async_sessionmaker[AsyncSession], table: str
     with pytest.raises(IntegrityError):
         async with factory.begin() as db:
             await db.execute(text(f"DELETE FROM {table} WHERE false"))
+
+
+@pytest.mark.parametrize("table", ["ledger_entries", "audit_logs"])
+async def test_append_only_update(factory: async_sessionmaker[AsyncSession], table: str) -> None:
+    with pytest.raises(IntegrityError) as error:
+        async with factory.begin() as db:
+            await db.execute(text(f"UPDATE {table} SET id = id WHERE false"))
+    assert "append-only" in str(error.value)

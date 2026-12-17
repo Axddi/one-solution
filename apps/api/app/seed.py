@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.db import config, sessions
-
 from app.permissions import ROLES
+
 PHONE_PATTERN = r"^\+[1-9][0-9]{7,14}$"
 
 CATALOG = (

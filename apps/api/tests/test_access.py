@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 import jwt
 import pytest
+from conftest import make_tech, make_user, marketplace
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -11,7 +12,6 @@ from app import models as m
 from app.auth import secret
 from app.domain import now
 from app.ledger import technician_balance
-from conftest import make_tech, make_user, marketplace
 
 pytestmark = pytest.mark.integration
 

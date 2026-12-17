@@ -6,7 +6,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
-
 from app.permissions import CUSTOMER, PERMISSIONS, TECH
 
 JOB_MONEY_FIELDS = (

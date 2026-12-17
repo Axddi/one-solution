@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from geoalchemy2 import Geometry
-from geoalchemy2.functions import ST_Covers, ST_X, ST_Y
+from geoalchemy2.functions import ST_X, ST_Y, ST_Covers
 from sqlalchemy import cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -169,11 +169,10 @@ async def transition_job(
             if not hmac.compare_digest(job.job_start_otp_hash, given_hash):
                 raise HTTPException(403, "Invalid job start code")
             job.job_start_otp_hash = None
-        if to_status == "awaiting_customer_approval":
-            if not await db.scalar(select(m.JobItem.id).where(
-                m.JobItem.job_id == job.id, m.JobItem.status == "proposed"
-            ).limit(1)):
-                raise Conflict("No proposed items")
+        if to_status == "awaiting_customer_approval" and not await db.scalar(select(m.JobItem.id).where(
+            m.JobItem.job_id == job.id, m.JobItem.status == "proposed"
+        ).limit(1)):
+            raise Conflict("No proposed items")
         if to_status == "completed":
             await complete_job(db, job, actor, at)
 

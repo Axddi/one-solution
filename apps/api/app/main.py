@@ -5,8 +5,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import models as m
 from app import api_admin, api_jobs, auth
+from app import models as m
 from app.auth import Db
 from app.domain import Conflict
 
