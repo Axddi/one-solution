@@ -37,13 +37,17 @@ async def test_completion(
         await transition_job(db, job, "awaiting_assignment", admin)
         await transition_job(db, job, "offered", admin, technician=fixture.tech.id)
         await transition_job(db, job, "assigned", tech)
-        for status in ("en_route", "arrived", "in_progress"):
+        job.start_approved_via = "customer_app"
+        for status in ("en_route", "arrived", "in_progress", "work_done"):
             await transition_job(db, job, status, tech)
         if method == "online":
             db.add(m.Payment(
                 job_id=job.id, method="online", provider="razorpay", amount_paise=100_000,
                 status="captured", idempotency_key=f"test:{job.id}",
             ))
+        else:
+            from app.payments import Collection, collect
+            await collect(job.id, Collection(amount_paise=100_000), db, tech)
         await transition_job(db, job, "completed", tech)
         assert job.final_amount_paise == 100_000
         assert job.commission_amount_paise == commission
@@ -69,7 +73,7 @@ async def test_completion(
         ))).all()
         assert set(statuses) == {
             "requested", "awaiting_assignment", "offered", "assigned", "en_route", "arrived",
-            "in_progress", "completed",
+            "in_progress", "work_done", "completed",
         }
 
 
@@ -85,7 +89,7 @@ async def test_allowed_job_transition(
         job = fixture.job
         job.status = start
         job.assigned_technician_id = fixture.tech.id if start in {
-            "assigned", "en_route", "arrived", "in_progress", "awaiting_customer_approval",
+            "assigned", "en_route", "arrived", "in_progress", "awaiting_customer_approval", "work_done",
         } else None
         admin = Actor(fixture.admin.id, "admin_super")
         actor = admin
@@ -105,7 +109,13 @@ async def test_allowed_job_transition(
         if start == "awaiting_customer_approval":
             actor = Actor(fixture.customer.id, "customer")
         await db.flush()
-        await transition_job(db, job, end, actor, technician=selected)
+        result = await transition_job(db, job, end, actor, technician=selected, note="Test reason")
+        if end == "closed_visit_only" or (start == "arrived" and end == "cancelled"):
+            assert result.status == "work_done" and result.final_amount_paise == job.visit_fee_paise
+            from app.payments import Collection, collect
+            await collect(job.id, Collection(amount_paise=job.final_amount_paise), db, Actor(fixture.tech.user_id, "technician"))
+            await transition_job(db, job, "completed", actor)
+            start = "work_done"
         assert job.status == end
         assert await db.scalar(select(m.JobStatusEvent.id).where(
             m.JobStatusEvent.job_id == job.id, m.JobStatusEvent.from_status == start,

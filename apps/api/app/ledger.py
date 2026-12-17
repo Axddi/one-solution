@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
-from app.domain import Conflict
+from app.domain import Conflict, setting
 from app.policy import Actor
 
 
@@ -25,6 +25,7 @@ async def post_transfer(
         raise ValueError("Invalid ledger transfer")
     if amount_paise == 0:
         return
+    await db.get(m.TechnicianProfile, technician_id, with_for_update=True)
     await db.execute(insert(m.WalletAccount).values(
         owner_type="technician", owner_id=technician_id
     ).on_conflict_do_nothing(index_elements=[m.WalletAccount.owner_id]))
@@ -38,7 +39,10 @@ async def post_transfer(
     await db.execute(select(m.WalletAccount.id).where(
         m.WalletAccount.id.in_(lock_ids)
     ).order_by(m.WalletAccount.id).with_for_update())
-    if entry_type == "payout" and await technician_balance(db, technician_id) < amount_paise:
+    balance = await technician_balance(db, technician_id)
+    if entry_type == "cash_settlement" and amount_paise > -balance:
+        raise Conflict("Settlement exceeds current debt")
+    if entry_type == "payout" and balance < amount_paise:
         raise Conflict("Insufficient technician balance")
     transaction = m.LedgerTransaction(reference=reference)
     db.add(transaction)
@@ -51,3 +55,10 @@ async def post_transfer(
             payout_id=payout_id, reference=reference, created_by=actor.user_id,
         ))
     await db.flush()
+    limit = await setting(db,"technician_cash_debt_limit_paise")
+    percent = await setting(db,"technician_cash_debt_warn_percent")
+    after = balance + (amount_paise if technician_direction == "credit" else -amount_paise)
+    if -balance * 100 < limit * percent <= -after * 100:
+        db.add(m.OutboxEvent(topic="technician.debt_warning",payload={
+            "technician_id":str(technician_id),"transaction_id":str(transaction.id),
+        }))

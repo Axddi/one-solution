@@ -14,6 +14,7 @@ class Config(BaseSettings):
     database_url: str = "postgresql+asyncpg://one_solution:local_only@127.0.0.1:5432/one_solution"
     redis_url: str = "redis://127.0.0.1:6379/0"
     app_env: str = "development"
+    webhook_secret: SecretStr = SecretStr("")
     auth_secret: SecretStr = SecretStr("")
     super_admin_phone: str = ""
     demo_otp_phones: str = ""

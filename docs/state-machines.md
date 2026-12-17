@@ -18,7 +18,15 @@ stateDiagram-v2
     arrived --> in_progress
     in_progress --> awaiting_customer_approval
     awaiting_customer_approval --> in_progress
-    in_progress --> completed
+    in_progress --> work_done
+    work_done --> completed
+    work_done --> in_progress: super admin reopens before capture
+    arrived --> closed_visit_only: free diagnosis
+    in_progress --> closed_visit_only: free diagnosis
+    arrived --> work_done: bill visit or cancellation fee
+    in_progress --> work_done: bill declined visit
+    work_done --> closed_visit_only: visit payment confirmed
+    work_done --> cancelled: cancellation fee confirmed
     requested --> cancelled
     awaiting_assignment --> cancelled
     offered --> cancelled
@@ -33,7 +41,7 @@ stateDiagram-v2
 - The assigned technician or a super admin can advance the work. The requested, assigned, accepted, en route, arrived, started, completed and cancelled timestamps remain available. Queue and offer timestamps are in status history, and detailed offer timing is stored with the offer.
 - A customer can cancel their own job before work starts. Dispatchers and super admins can also cancel in those states.
 - Additional items take the job into `awaiting_customer_approval`. The owning customer decides each item. Work resumes when there are no undecided items. The first start timestamp is preserved across the approval pause.
-- Completion requires a matching capture for paid online jobs. Cash completion records the collection. Completion snapshots the final price, split and warranty and writes the ledger atomically.
+- Completion requires a matching capture for paid online jobs. The assigned technician records the exact cash collection before completion. Completion snapshots the final price, split and warranty and writes the ledger atomically.
 
 ## Technician
 
@@ -56,3 +64,5 @@ The holder can submit their own pending technician profile while acting as a cus
 | paid, failed | Terminal |
 
 The technician can request a payout for their own wallet. A super admin can request, approve, record payment or mark failure. Recording payment requires an external reference and sufficient ledger balance. The posting debits the technician and credits the platform. Requests, approvals, failures and payment recording are audited.
+
+Technician start requires verified customer consent when enabled. Customer codes, customer-app decisions and noted staff overrides preserve decision provenance. For fee-bearing closures submit completed after collection; the stored outcome determines the terminal event.

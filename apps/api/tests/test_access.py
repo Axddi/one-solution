@@ -147,6 +147,7 @@ async def test_refund_and_payout_audit(
         )
         db.add(payment)
         await db.flush()
+        await transition_job(db, case.job, "work_done", Actor(case.admin.id, "admin_super"))
         await transition_job(db, case.job, "completed", Actor(case.admin.id, "admin_super"))
     admin = headers(case.admin.id, "admin_super")
     support_headers = headers(support.id, "admin_support")
@@ -253,6 +254,8 @@ async def test_service_area_and_customer_approval(
         f"{path}/items/{proposed.json()['id']}", headers=customer, json={"approve": True}
     )
     assert accepted.status_code == 200, accepted.text
+    assert (await client.post(f"{path}/transition", headers=technician, json={"status": "work_done"})).status_code == 200
+    assert (await client.post(f"{path}/cash-collection", headers=technician, json={"amount_paise": 101000})).status_code == 200
     finished = await client.post(f"{path}/transition", headers=technician, json={"status": "completed"})
     assert finished.status_code == 200, finished.text
     final = await client.get(path, headers=customer)

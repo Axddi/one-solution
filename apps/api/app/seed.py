@@ -29,6 +29,14 @@ DEFAULTS = {
     "global_commission_bps": 2_000,
     "support_refund_limit_paise": 50_000,
     "cancellation_rules": {"before_start": True},
+    "cancel_after_en_route_fee_paise": 0,
+    "cancel_after_arrived_charges_visit_fee": True,
+    "declined_quote_charges_visit_fee": True,
+    "visit_fee_credited_against_final_bill": False,
+    "approval_code_ttl_seconds": 900,
+    "require_job_start_code": True,
+    "technician_cash_debt_limit_paise": 300000,
+    "technician_cash_debt_warn_percent": 80,
     "warranty_days": 7,
 }
 PRICE_START = datetime(2025, 1, 1, tzinfo=UTC)

@@ -9,3 +9,5 @@
 - Preserve localized catalog names and immutable booking-time address and price snapshots.
 - Run `python -m app.test_runner -q`, `python -m ruff check .` and `python -m mypy app` from `apps/api`. Update the RBAC matrix, migration and documentation with the corresponding code changes.
 - Keep third-party delivery and payment work behind interfaces. Changes to app placeholders require an explicit UI task.
+
+- Lock the bill at work_done, require matching collection before posting and bind approval codes to job, purpose and item. Serialize debt checks on the technician profile and record settlements as immutable balanced postings.

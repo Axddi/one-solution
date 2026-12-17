@@ -7,10 +7,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app import api_admin, api_jobs, auth
 from app import models as m
+from app.approvals import router as approval_router
 from app.auth import Db
 from app.domain import Conflict
+from app.payments import router as payment_router
+from app.settlements import router as settlement_router
 
 app = FastAPI(title="One Solution API", version="0.1.0")
+app.include_router(approval_router)
+app.include_router(settlement_router)
+app.include_router(payment_router)
 app.include_router(auth.router)
 app.include_router(api_jobs.router)
 app.include_router(api_admin.router)

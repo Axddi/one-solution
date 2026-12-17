@@ -4,6 +4,11 @@ All primary keys use UUIDv4, with the location ping primary key also including i
 
 ```mermaid
 erDiagram
+    jobs ||--o{ approval_codes : job_id
+    users ||--o{ approval_codes : created_by
+    job_items |o--o{ approval_codes : item_id
+    technician_profiles ||--o{ cash_settlements : technician_id
+    users ||--o{ cash_settlements : recorded_by
     service_areas
     outbox_events
     settings
@@ -114,3 +119,9 @@ The diagram shows one edge per pair of tables. Several tables also reference use
 - Booking validates address ownership and Service/category consistency with foreign keys. It checks active coverage with `ST_Covers` and stores address coordinates with the textual snapshot. Point and polygon columns use SRID 4326 geography and GiST indexes.
 - The dispatch lookup filters by active role/account and profile, verified skill, online presence and busy jobs. It orders candidates by PostGIS distance in metres from the booking snapshot. A partial unique index prevents concurrent active assignments to the same technician.
 - Review ratings, one review per job, one open offer per job, positive ledger amounts, and nonnegative prices are database constraints.
+
+Jobs track work_done_at, closed_visit_only_at, pending_outcome and cancellation_fee_paise. The locked amount is final_amount_paise. Work awaiting payment occupies the technician.
+
+Approval codes persist job, optional item, purpose, keyed hash, expiry, attempts, consumption, recipient phone and issuer. Jobs record start_approved_via. Items record approved_via, decision_note and decided_by.
+
+Cash settlements are immutable confirmations with technician, amount_paise, method, reference, note, recorded_by and unique idempotency_key. The balanced ledger transaction is identified by settlement:{id}.

@@ -1,6 +1,9 @@
+import hmac
 import logging
 from typing import Any, Protocol
-from uuid import UUID
+from uuid import uuid4
+
+from app.models import Job
 
 otp_logger = logging.getLogger("one_solution.dev.otp")
 
@@ -29,6 +32,32 @@ class PushProvider(Protocol):
 
 
 class PaymentProvider(Protocol):
-    async def create_order(self, job_id: UUID, amount_paise: int, idempotency_key: str) -> str: ...
+    async def create_order(self, job: Job, amount: int) -> str: ...
 
-    async def refund(self, payment_id: str, amount_paise: int, idempotency_key: str) -> None: ...
+    def verify_webhook_signature(self, payload: bytes, signature: str) -> bool: ...
+
+
+class RazorpayPaymentProvider:
+    def __init__(self, secret: str):
+        self.secret = secret
+
+    async def create_order(self, job: Job, amount: int) -> str:
+        raise NotImplementedError("Live payments are not configured")
+
+    def verify_webhook_signature(self, payload: bytes, signature: str) -> bool:
+        expected = hmac.digest(self.secret.encode(), payload, "sha256").hex()
+        return bool(self.secret) and hmac.compare_digest(expected.encode(), signature.encode())
+
+
+class FakePaymentProvider(RazorpayPaymentProvider):
+    async def create_order(self, job: Job, amount: int) -> str:
+        return f"fake_{uuid4().hex}"
+
+
+class NotificationProvider(Protocol):
+    async def send_sms(self, phone: str, template: str, params: dict[str, str]) -> None: ...
+
+
+class ConsoleNotificationProvider:
+    async def send_sms(self, phone: str, template: str, params: dict[str, str]) -> None:
+        otp_logger.warning("Development SMS to %s: %s %s", phone, template, params)

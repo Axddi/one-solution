@@ -27,7 +27,7 @@ Paise = Annotated[int, Field(strict=True, ge=0, le=10**12)]
 PositivePaise = Annotated[int, Field(strict=True, gt=0, le=10**12)]
 OperationalStatus = Literal[
     "awaiting_assignment", "offered", "assigned", "en_route", "arrived", "in_progress",
-    "awaiting_customer_approval", "completed", "cancelled",
+    "awaiting_customer_approval", "completed", "cancelled", "work_done", "closed_visit_only",
 ]
 
 
@@ -94,7 +94,8 @@ def job_data(job: m.Job, actor: Actor) -> dict[str, Any]:
         "assigned_at": job.assigned_at, "accepted_at": job.accepted_at,
         "arrived_at": job.arrived_at, "en_route_at": job.en_route_at, "started_at": job.started_at,
         "completed_at": job.completed_at, "cancelled_at": job.cancelled_at,
-        "warranty_until": job.warranty_until,
+        "warranty_until": job.warranty_until, "work_done_at": job.work_done_at,
+        "pending_outcome": job.pending_outcome, "closed_visit_only_at": job.closed_visit_only_at,
     }
     if actor.role == SUPER:
         data.update({field: getattr(job, field) for field in JOB_MONEY_FIELDS})
@@ -102,6 +103,9 @@ def job_data(job: m.Job, actor: Actor) -> dict[str, Any]:
         data.update({field: getattr(job, field) for field in JOB_MONEY_FIELDS if field not in {
             "commission_bps_applied", "commission_amount_paise", "technician_earning_paise",
         }})
+    if actor.role == TECH and job.status == "work_done":
+        data["final_amount_paise"] = job.final_amount_paise
+        data["payment_method"] = job.payment_method
     if actor.role == SUPPORT:
         data["payment_status"] = job.payment_status
     return data
@@ -265,6 +269,7 @@ async def decide_item(
         raise hidden()
     if job.status != "awaiting_customer_approval" or item.status != "proposed":
         raise Conflict("Item is no longer open for approval")
+    item.approved_via, item.decided_by = "customer_app", actor.user_id
     item.status = "approved" if body.approve else "rejected"
     item.approved_by_customer_at = now() if body.approve else None
     audit(db, actor, "job:item_decision", item, {"status": "proposed"}, {"status": item.status})

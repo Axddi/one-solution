@@ -8,6 +8,19 @@ Users with pending or revoked roles cannot act in those roles.
 
 | Resource | Action | customer | technician | admin_super | admin_dispatcher | admin_support |
 | --- | --- | --- | --- | --- | --- | --- |
+| job | work_done | — | Assigned job | All | — | — |
+| job | close_visit_only | — | Assigned job | All | — | — |
+| payment | create_online | Own | — | Phone bookings | Phone bookings | — |
+| payment | record_cash | — | Assigned job | — | — | — |
+| settings | edit | — | — | Validated operational settings | — | — |
+| job | request_approval_code | — | Assigned job | All | All | — |
+| job | approve_items_with_code | — | Assigned job | All | All | — |
+| job | approve_items_override | — | — | Reason required | Reason required | — |
+| job | start | — | Assigned job | — | — | — |
+| job | approve_start | Own job | — | — | — | — |
+| settlement | record | — | — | Any technician, up to outstanding debt | — | — |
+| technician | view_balance | — | Own | All | Blocked flag and percent only | — |
+| technician | list | — | — | All | Operational details | — |
 | job | create | Own customer | — | Any customer | Any customer | — |
 | job | view_all | — | — | All jobs | All jobs | All jobs |
 | job | view_own | Own jobs | Assigned or live offer | — | — | — |
@@ -34,3 +47,22 @@ Users with pending or revoked roles cannot act in those roles.
 | ledger | view_all | — | — | All entries | — | — |
 | audit | view | — | — | All | — | — |
 | user | grant_role | — | — | Admin roles for other users only | — | — |
+
+## Payment, approval and debt endpoints
+
+| Endpoint | Permission |
+| --- | --- |
+| POST /jobs/{id}/transition (work_done) | job:work_done |
+| POST /jobs/{id}/transition (closed_visit_only) | job:close_visit_only |
+| POST /jobs/{id}/payments | payment:create_online |
+| POST /jobs/{id}/cash-collection | payment:record_cash |
+| POST /webhooks/razorpay | Valid provider signature |
+| POST /jobs/{id}/approval-codes | job:request_approval_code |
+| POST /jobs/{id}/items/{item_id}/approve-with-code | job:approve_items_with_code |
+| POST /jobs/{id}/items/{item_id}/admin-decision | job:approve_items_override |
+| POST /jobs/{id}/approve-start | job:approve_start |
+| POST /jobs/{id}/start | job:start |
+| POST /technicians/{id}/settlements | settlement:record |
+| GET /technicians/{id}/balance | technician:view_balance |
+| GET /technicians | technician:list |
+| PATCH /settings/{key} | settings:edit |

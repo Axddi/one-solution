@@ -298,7 +298,7 @@ class Job(Mutable, Base):
         Index("ix_jobs_category_id", "category_id"),
         Index("ix_jobs_service_id", "service_id"),
         CheckConstraint("source IN ('app', 'phone', 'whatsapp', 'walk_in')", name="ck_jobs_source"),
-        CheckConstraint("status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'completed', 'cancelled')", name="ck_jobs_status"),
+        CheckConstraint("status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'work_done', 'closed_visit_only', 'completed', 'cancelled')", name="ck_jobs_status"),
         CheckConstraint("visit_fee_paise >= 0", name="ck_jobs_visit_fee_paise"),
         CheckConstraint("quoted_amount_paise >= 0", name="ck_jobs_quoted_amount_paise"),
         CheckConstraint("extra_charges_total_paise >= 0", name="ck_jobs_extra_charges_total_paise"),
@@ -313,7 +313,7 @@ class Job(Mutable, Base):
         ForeignKeyConstraint(["service_id","category_id"], ["services.id","services.category_id"], name="fk_jobs_service_id", ondelete="RESTRICT"),
         Index("ix_jobs_assigned_technician_id_status", "assigned_technician_id", "status"),
         Index("ix_jobs_status_scheduled_for", "status", "scheduled_for"),
-        Index("jobs_busy_technician", "assigned_technician_id", unique=True, postgresql_where=text("status IN ('assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval')")),
+        Index("jobs_busy_technician", "assigned_technician_id", unique=True, postgresql_where=text("status IN ('assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'work_done')")),
     )
     job_number: Mapped[str]
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", name="fk_jobs_customer_id", ondelete="RESTRICT"))
@@ -337,6 +337,7 @@ class Job(Mutable, Base):
     technician_earning_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     payment_method: Mapped[str]
     payment_status: Mapped[str] = mapped_column(server_default=text("'unpaid'"))
+    start_approved_via: Mapped[str | None]
     job_start_otp_hash: Mapped[str | None]
     warranty_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancellation_reason: Mapped[str | None]
@@ -347,6 +348,10 @@ class Job(Mutable, Base):
     en_route_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     arrived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    work_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_visit_only_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending_outcome: Mapped[str | None]
+    cancellation_fee_paise: Mapped[int] = mapped_column(BigInteger, server_default=text('0'))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approval_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -369,8 +374,8 @@ class TechnicianLocationPing(Mutable, Base):
 class JobStatusEvent(Created, Base):
     __tablename__ = "job_status_events"
     __table_args__ = (
-        CheckConstraint("from_status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'completed', 'cancelled')", name="ck_job_status_events_from_status"),
-        CheckConstraint("to_status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'completed', 'cancelled')", name="ck_job_status_events_to_status"),
+        CheckConstraint("from_status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'work_done', 'closed_visit_only', 'completed', 'cancelled')", name="ck_job_status_events_from_status"),
+        CheckConstraint("to_status IN ('requested', 'awaiting_assignment', 'offered', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_customer_approval', 'work_done', 'closed_visit_only', 'completed', 'cancelled')", name="ck_job_status_events_to_status"),
         Index("ix_job_status_events_location", "location", postgresql_using="gist"),
         Index("ix_job_status_events_job_id_created_at", "job_id", "created_at"),
     )
@@ -411,7 +416,7 @@ class JobItem(Mutable, Base):
         CheckConstraint("qty>0", name="ck_job_items_qty_range"),
         CheckConstraint("unit_price_paise >= 0", name="ck_job_items_unit_price_paise"),
         CheckConstraint("status IN ('proposed', 'approved', 'rejected')", name="ck_job_items_status"),
-        CheckConstraint("status <> 'approved' OR approved_by_customer_at IS NOT NULL", name="ck_job_items_item_customer_approval"),
+        CheckConstraint("status <> 'approved' OR approved_by_customer_at IS NOT NULL OR (approved_via IS NOT DISTINCT FROM 'admin_override' AND decided_by IS NOT NULL AND length(trim(decision_note)) >= 10 AND decision_note IS NOT NULL)", name="ck_job_items_item_customer_approval"),
     )
     job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", name="fk_job_items_job_id", ondelete="RESTRICT"))
     type: Mapped[str]
@@ -420,6 +425,9 @@ class JobItem(Mutable, Base):
     unit_price_paise: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(server_default=text("'proposed'"))
     proposed_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", name="fk_job_items_proposed_by", ondelete="RESTRICT"))
+    approved_via: Mapped[str | None]
+    decision_note: Mapped[str | None]
+    decided_by: Mapped[UUID | None] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'))
     approved_by_customer_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -652,3 +660,36 @@ class AppConfig(Mutable, Base):
     key: Mapped[str] = mapped_column(server_default=text("'public'"))
     min_supported_app_version: Mapped[str]
     feature_flags: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
+
+
+class ApprovalCode(Mutable, Base):
+    __tablename__ = "approval_codes"
+    __table_args__ = (
+        CheckConstraint("(purpose = 'job_start' AND item_id IS NULL) OR (purpose = 'item_approval' AND item_id IS NOT NULL)", name="ck_approval_target"),
+        CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_approval_attempts"),
+        Index("ix_approval_job_purpose", "job_id", "purpose", "created_at"),
+    )
+    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
+    item_id: Mapped[UUID | None] = mapped_column(ForeignKey("job_items.id", ondelete="RESTRICT"))
+    purpose: Mapped[str]
+    code_hash: Mapped[str]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_to_phone: Mapped[str]
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+
+
+class CashSettlement(Created, Base):
+    __tablename__ = "cash_settlements"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_settlement_amount"),
+        CheckConstraint("method IN ('cash','upi')", name="ck_settlement_method"),
+    )
+    technician_id: Mapped[UUID] = mapped_column(ForeignKey("technician_profiles.id", ondelete="RESTRICT"), index=True)
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    method: Mapped[str]
+    reference: Mapped[str]
+    note: Mapped[str]
+    idempotency_key: Mapped[str] = mapped_column(unique=True)
+    recorded_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))

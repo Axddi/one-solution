@@ -9,6 +9,19 @@ ADMINS = (SUPER, DISPATCH, SUPPORT)
 ROLES = (CUSTOMER, TECH, *ADMINS)
 
 PERMISSIONS: dict[str, dict[str, str]] = {
+    "job:work_done": {TECH: "Assigned job", SUPER: "All"},
+    "job:close_visit_only": {TECH: "Assigned job", SUPER: "All"},
+    "payment:create_online": {CUSTOMER: "Own", SUPER: "Phone bookings", DISPATCH: "Phone bookings"},
+    "payment:record_cash": {TECH: "Assigned job"},
+    "settings:edit": {SUPER: "Validated operational settings"},
+    "job:request_approval_code": {TECH:"Assigned job", DISPATCH:"All", SUPER:"All"},
+    "job:approve_items_with_code": {TECH:"Assigned job", DISPATCH:"All", SUPER:"All"},
+    "job:approve_items_override": {DISPATCH:"Reason required", SUPER:"Reason required"},
+    "job:start": {TECH:"Assigned job"},
+    "job:approve_start": {CUSTOMER:"Own job"},
+    "settlement:record": {SUPER:"Any technician, up to outstanding debt"},
+    "technician:view_balance": {TECH:"Own", SUPER:"All", DISPATCH:"Blocked flag and percent only"},
+    "technician:list": {SUPER:"All", DISPATCH:"Operational details"},
     "job:create": {CUSTOMER: "Own customer", SUPER: "Any customer", DISPATCH: "Any customer"},
     "job:view_all": dict.fromkeys(ADMINS, "All jobs"),
     "job:view_own": {CUSTOMER: "Own jobs", TECH: "Assigned or live offer"},
@@ -54,4 +67,22 @@ def matrix_markdown() -> str:
         lines.append("| " + " | ".join(
             [resource, action, *(rules.get(role, "—") for role in ROLES)]
         ) + " |")
+    lines.extend([
+        "", "## Payment, approval and debt endpoints", "",
+        "| Endpoint | Permission |", "| --- | --- |",
+        "| POST /jobs/{id}/transition (work_done) | job:work_done |",
+        "| POST /jobs/{id}/transition (closed_visit_only) | job:close_visit_only |",
+        "| POST /jobs/{id}/payments | payment:create_online |",
+        "| POST /jobs/{id}/cash-collection | payment:record_cash |",
+        "| POST /webhooks/razorpay | Valid provider signature |",
+        "| POST /jobs/{id}/approval-codes | job:request_approval_code |",
+        "| POST /jobs/{id}/items/{item_id}/approve-with-code | job:approve_items_with_code |",
+        "| POST /jobs/{id}/items/{item_id}/admin-decision | job:approve_items_override |",
+        "| POST /jobs/{id}/approve-start | job:approve_start |",
+        "| POST /jobs/{id}/start | job:start |",
+        "| POST /technicians/{id}/settlements | settlement:record |",
+        "| GET /technicians/{id}/balance | technician:view_balance |",
+        "| GET /technicians | technician:list |",
+        "| PATCH /settings/{key} | settings:edit |",
+    ])
     return "\n".join(lines) + "\n"

@@ -14,7 +14,7 @@ from app.auth import digest
 from app.commission import CommissionRules, commission_amount, resolve_commission_bps
 from app.dispatch import find_eligible_technicians
 from app.domain import Conflict, audit, now, setting
-from app.ledger import post_transfer
+from app.ledger import post_transfer, technician_balance
 from app.permissions import CUSTOMER, TECH
 from app.policy import Actor, hidden, require, technician_id
 
@@ -24,13 +24,16 @@ JOB_TRANSITIONS = {
     "offered": {"awaiting_assignment", "assigned", "cancelled"},
     "assigned": {"assigned", "en_route", "cancelled"},
     "en_route": {"arrived", "cancelled"},
-    "arrived": {"in_progress", "cancelled"},
-    "in_progress": {"awaiting_customer_approval", "completed"},
+    "arrived": {"in_progress", "cancelled", "closed_visit_only"},
+    "in_progress": {"awaiting_customer_approval", "work_done", "closed_visit_only"},
+    "work_done": {"completed", "in_progress"},
+    "closed_visit_only": set(),
     "awaiting_customer_approval": {"in_progress"},
     "completed": set(),
     "cancelled": set(),
 }
 JOB_TIMESTAMPS = {
+    "work_done": "work_done_at", "closed_visit_only": "closed_visit_only_at",
     "assigned": "assigned_at", "en_route": "en_route_at", "arrived": "arrived_at",
     "in_progress": "started_at", "awaiting_customer_approval": "approval_requested_at",
     "completed": "completed_at", "cancelled": "cancelled_at",
@@ -114,12 +117,17 @@ async def open_offer(db: AsyncSession, job_id: UUID) -> m.JobDispatchOffer | Non
 
 
 async def eligible(
-    db: AsyncSession, job: m.Job, selected: UUID
+    db: AsyncSession, job: m.Job, selected: UUID, actor: Actor, note: str | None
 ) -> tuple[m.TechnicianProfile, int, Decimal]:
     technician = await db.get(m.TechnicianProfile, selected, with_for_update=True,
                               populate_existing=True)
     if technician is not None:
-        for rank, (candidate, distance) in enumerate(await find_eligible_technicians(db, job), 1):
+        blocked = -await technician_balance(db, selected) > await setting(db,"technician_cash_debt_limit_paise")
+        if blocked:
+            if actor.role != "admin_super" or not note or not note.strip():
+                raise Conflict("Technician debt exceeds assignment limit")
+            audit(db,actor,"job:override_debt",job,after={"technician_id":str(selected),"note":note})
+        for rank, (candidate, distance) in enumerate(await find_eligible_technicians(db, job, include_debt_blocked=blocked), 1):
             if candidate.id == technician.id:
                 return candidate, rank, distance
     raise Conflict("Technician is unavailable or ineligible")
@@ -128,7 +136,7 @@ async def eligible(
 async def transition_job(
     db: AsyncSession, job: m.Job, to_status: str, actor: Actor, *,
     technician: UUID | None = None, note: str | None = None, location: str | None = None,
-    reject_offer: bool = False, start_code: str | None = None,
+    item_decision: bool = False, reject_offer: bool = False, start_code: str | None = None,
 ) -> m.Job:
     job = await lock_job(db, job.id)
     previous = job.status
@@ -141,15 +149,22 @@ async def transition_job(
         require(actor, "job:cancel")
         if actor.role == CUSTOMER and actor.user_id != job.customer_id:
             raise hidden()
+        if not note or not note.strip():
+            raise Conflict("Cancellation reason required")
+        job.cancellation_fee_paise = (await setting(db, "cancel_after_en_route_fee_paise") if previous == "en_route" else job.visit_fee_paise if previous == "arrived" and await setting(db, "cancel_after_arrived_charges_visit_fee") else 0)
+        job.final_amount_paise = job.cancellation_fee_paise
+        if job.final_amount_paise:
+            job.pending_outcome, to_status = "cancelled", "work_done"
         job.cancelled_by, job.cancellation_reason = actor.user_id, note
         offer = await open_offer(db, job.id)
         if offer is not None:
             offer.response, offer.responded_at = "withdrawn", at
     elif to_status in {"awaiting_assignment", "offered", "assigned"}:
-        await change_dispatch(db, job, to_status, actor, technician, at, reject_offer)
+        await change_dispatch(db, job, to_status, actor, technician, at, reject_offer, note)
     elif previous == "awaiting_customer_approval":
-        require(actor, "job:approve_items")
-        if job.customer_id != actor.user_id:
+        if not item_decision:
+            require(actor, "job:approve_items")
+        if not item_decision and job.customer_id != actor.user_id:
             raise hidden()
         if await db.scalar(select(m.JobItem.id).where(
             m.JobItem.job_id == job.id, m.JobItem.status == "proposed"
@@ -164,6 +179,8 @@ async def transition_job(
             raise hidden()
         if to_status == "en_route" and job.accepted_at is None and actor.role == TECH:
             job.accepted_at = at
+        if previous == "arrived" and to_status == "in_progress" and actor.role == TECH and await setting(db, "require_job_start_code") and not job.start_approved_via:
+            raise Conflict("Customer start authorization required")
         if to_status == "in_progress" and job.job_start_otp_hash is not None:
             given_hash = digest("job-start", f"{job.id}:{start_code or ''}")
             if not hmac.compare_digest(job.job_start_otp_hash, given_hash):
@@ -173,7 +190,28 @@ async def transition_job(
             m.JobItem.job_id == job.id, m.JobItem.status == "proposed"
         ).limit(1)):
             raise Conflict("No proposed items")
+        if to_status == "work_done":
+            require(actor, "job:work_done")
+            await lock_price(db, job)
+        if to_status == "closed_visit_only":
+            require(actor, "job:close_visit_only")
+            if not note or not note.strip():
+                raise Conflict("Diagnosis closure reason required")
+            job.final_amount_paise = job.visit_fee_paise if await setting(db, "declined_quote_charges_visit_fee") else 0
+            if job.final_amount_paise:
+                job.pending_outcome, to_status = "closed_visit_only", "work_done"
+        if previous == "work_done" and to_status == "in_progress":
+            if actor.role != "admin_super":
+                raise HTTPException(403, "Super admin required")
+            if not note or not note.strip() or job.pending_outcome:
+                raise Conflict("Only ordinary work may reopen with a reason")
+            if await db.scalar(select(m.Payment.id).where(m.Payment.job_id == job.id, m.Payment.status == "captured")):
+                raise Conflict("Payment already captured")
+            for order in await db.scalars(select(m.Payment).where(m.Payment.job_id == job.id, m.Payment.status.in_(("created", "pending")))):
+                order.status = "failed"
+            job.work_done_at = None
         if to_status == "completed":
+            to_status = job.pending_outcome or "completed"
             await complete_job(db, job, actor, at)
 
     timestamp = JOB_TIMESTAMPS.get(to_status)
@@ -192,7 +230,7 @@ async def transition_job(
 
 async def change_dispatch(
     db: AsyncSession, job: m.Job, status: str, actor: Actor, selected: UUID | None, at: datetime,
-    reject_offer: bool,
+    reject_offer: bool, note: str | None,
 ) -> None:
     offer = await open_offer(db, job.id)
     if reject_offer and status == "awaiting_assignment":
@@ -227,7 +265,7 @@ async def change_dispatch(
             raise Conflict("No eligible technician remains")
     if selected is None:
         raise HTTPException(422, "Select a technician")
-    candidate, rank, distance = await eligible(db, job, selected)
+    candidate, rank, distance = await eligible(db, job, selected, actor, note)
     if status == "offered":
         seconds = await setting(db, "dispatch_accept_seconds")
         db.add(m.JobDispatchOffer(
@@ -247,6 +285,23 @@ async def change_dispatch(
     job.accepted_at = at if offer is not None and offer.response == "accepted" else None
 
 
+async def lock_price(db: AsyncSession, job: m.Job) -> None:
+    items = (await db.scalars(select(m.JobItem).where(m.JobItem.job_id == job.id))).all()
+    if any(item.status == "proposed" for item in items):
+        raise Conflict("Decide all proposed charges first")
+    job.extra_charges_total_paise = sum(
+        item.qty * item.unit_price_paise for item in items
+        if item.status == "approved" and (item.approved_by_customer_at is not None or item.approved_via == "admin_override")
+    )
+    job.final_amount_paise = (
+        job.quoted_amount_paise + job.visit_fee_paise + job.extra_charges_total_paise
+        - job.discount_paise
+        - (job.visit_fee_paise if await setting(db, "visit_fee_credited_against_final_bill") else 0)
+    )
+    if job.final_amount_paise < 0:
+        raise Conflict("Discount exceeds job total")
+
+
 async def complete_job(db: AsyncSession, job: m.Job, actor: Actor, at: datetime) -> None:
     if job.assigned_technician_id is None:
         raise Conflict("Job has no assigned technician")
@@ -256,26 +311,14 @@ async def complete_job(db: AsyncSession, job: m.Job, actor: Actor, at: datetime)
     category = (await db.scalars(select(m.ServiceCategory).where(
         m.ServiceCategory.id == job.category_id
     ))).one()
-    items = (await db.scalars(select(m.JobItem).where(m.JobItem.job_id == job.id))).all()
-    if any(item.status == "proposed" for item in items):
-        raise Conflict("Decide all proposed charges first")
-    job.extra_charges_total_paise = sum(
-        item.qty * item.unit_price_paise for item in items
-        if item.status == "approved" and item.approved_by_customer_at is not None
-    )
-    job.final_amount_paise = (
-        job.quoted_amount_paise + job.visit_fee_paise + job.extra_charges_total_paise
-        - job.discount_paise
-    )
-    if job.final_amount_paise < 0:
-        raise Conflict("Discount exceeds job total")
     bps = resolve_commission_bps(technician, CommissionRules(
         category.default_commission_bps, await setting(db, "global_commission_bps")
     ))
     job.commission_bps_applied = bps
     job.commission_amount_paise = commission_amount(job.final_amount_paise, bps)
     job.technician_earning_paise = job.final_amount_paise - job.commission_amount_paise
-    job.warranty_until = at + timedelta(days=await setting(db, "warranty_days"))
+    if not job.pending_outcome:
+        job.warranty_until = at + timedelta(days=await setting(db, "warranty_days"))
     payment = await capture_for_completion(db, job)
     job.payment_status = "paid"
     if payment is not None:
@@ -301,13 +344,4 @@ async def capture_for_completion(db: AsyncSession, job: m.Job) -> m.Payment | No
         return captures[0]
     if job.final_amount_paise == 0:
         return None
-    if job.payment_method == "online":
-        raise Conflict("Online payment must be captured before completion")
-    payment = m.Payment(
-        job_id=job.id, method="cash", provider="cash", status="captured",
-        amount_paise=job.final_amount_paise, idempotency_key=f"job:{job.id}:cash",
-        collected_by_technician_id=job.assigned_technician_id,
-    )
-    db.add(payment)
-    await db.flush()
-    return payment
+    raise Conflict("Full payment must be captured before completion")
