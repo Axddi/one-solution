@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app import db
 from app import models as m
 from app.auth import redis_client
 from app.db import config, sessions
@@ -100,13 +101,11 @@ async def factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
 async def client(
     factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncClient]:
-    import app.db
-
     old_config = config()
     monkeypatch.setattr(old_config, "app_env", "test")
     monkeypatch.setattr(old_config, "demo_otp_phones", "")
     monkeypatch.setattr(old_config, "demo_otp_code", type(old_config.demo_otp_code)(""))
-    monkeypatch.setattr(app.db, "sessions", lambda: factory)
+    monkeypatch.setattr(db, "sessions", lambda: factory)
     address = f"10.{secrets.randbelow(256)}.{secrets.randbelow(256)}.{secrets.randbelow(254) + 1}"
     transport = ASGITransport(app=app, client=(address, 29999))
     async with AsyncClient(transport=transport, base_url="http://testserver") as http:
