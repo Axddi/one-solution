@@ -247,6 +247,7 @@ class TechnicianProfile(Mutable, Base):
         CheckConstraint("commission_bps_override BETWEEN 0 AND 10000", name="ck_technician_profiles_commission_bps_override"),
     )
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", name="fk_technician_profiles_user_id", ondelete="RESTRICT"))
+    release_count: Mapped[int] = mapped_column(server_default=text("0"))
     display_name: Mapped[str]
     photo_url: Mapped[str | None]
     status: Mapped[str] = mapped_column(server_default=text("'onboarding'"))
@@ -293,6 +294,7 @@ class TechnicianDocument(Mutable, Base):
 class Job(Mutable, Base):
     __tablename__ = "jobs"
     __table_args__ = (
+        Index("ix_jobs_status_created_at", "status", "created_at"),
         UniqueConstraint("job_number", name="uq_jobs_job_number"),
         Index("ix_jobs_customer_id", "customer_id"),
         Index("ix_jobs_category_id", "category_id"),
@@ -348,6 +350,10 @@ class Job(Mutable, Base):
     en_route_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     arrived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stuck_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    work_done_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    manual_dispatch_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     work_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_visit_only_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pending_outcome: Mapped[str | None]
@@ -360,6 +366,7 @@ class Job(Mutable, Base):
 class TechnicianLocationPing(Mutable, Base):
     __tablename__ = "technician_location_pings"
     __table_args__ = (
+        Index("ix_pings_recorded_at", "recorded_at"),
         Index("ix_technician_location_pings_location", "location", postgresql_using="gist"),
         CheckConstraint("accuracy_m>=0", name="ck_technician_location_pings_accuracy_m_range"),
         Index("ix_technician_location_pings_technician_id_recorded_at", "technician_id", text("recorded_at DESC")),
@@ -382,7 +389,7 @@ class JobStatusEvent(Created, Base):
     job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", name="fk_job_status_events_job_id", ondelete="RESTRICT"))
     from_status: Mapped[str | None]
     to_status: Mapped[str]
-    actor_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", name="fk_job_status_events_actor_user_id", ondelete="RESTRICT"))
+    actor_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", name="fk_job_status_events_actor_user_id", ondelete="RESTRICT"))
     note: Mapped[str | None]
     location: Mapped[WKBElement | None] = mapped_column(Geography("POINT", srid=4326, spatial_index=False))
 
@@ -390,6 +397,7 @@ class JobStatusEvent(Created, Base):
 class JobDispatchOffer(Mutable, Base):
     __tablename__ = "job_dispatch_offers"
     __table_args__ = (
+        Index("ix_offers_open_expires_at", "expires_at", postgresql_where=text("response IS NULL")),
         CheckConstraint("response IN ('accepted', 'rejected', 'expired', 'withdrawn')", name="ck_job_dispatch_offers_response"),
         CheckConstraint("distance_m>=0", name="ck_job_dispatch_offers_distance_m_range"),
         CheckConstraint("rank>0", name="ck_job_dispatch_offers_rank_range"),
@@ -635,6 +643,7 @@ class OutboxEvent(Mutable, Base):
         CheckConstraint("attempts>=0", name="ck_outbox_events_attempts_range"),
         Index("ix_outbox_events_processed_at_available_at", "processed_at", "available_at"),
     )
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     topic: Mapped[str]
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))

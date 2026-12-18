@@ -61,3 +61,12 @@ class NotificationProvider(Protocol):
 class ConsoleNotificationProvider:
     async def send_sms(self, phone: str, template: str, params: dict[str, str]) -> None:
         otp_logger.warning("Development SMS to %s: %s %s", phone, template, params)
+
+
+class EventProvider(Protocol):
+    async def deliver(self, event_id, topic: str, payload: dict) -> None: ...
+
+
+class ConsoleEventProvider:
+    async def deliver(self, event_id, topic: str, payload: dict) -> None:
+        logging.getLogger("one_solution.events").info("Delivered %s %s", event_id, topic)

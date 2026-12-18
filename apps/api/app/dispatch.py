@@ -29,6 +29,8 @@ async def find_eligible_technicians(
         m.Job.assigned_technician_id == m.TechnicianProfile.id,
         m.Job.status.in_(BUSY), m.Job.id != job.id,
     )
+    released = exists().where(m.AuditLog.entity_id==job.id,m.AuditLog.action=="job:release",
+                              m.AuditLog.actor_user_id==m.TechnicianProfile.user_id)
     balances = table("technician_balance", column("technician_id"), column("balance_paise"))
     balance = select(balances.c.balance_paise).where(balances.c.technician_id == m.TechnicianProfile.id).scalar_subquery()
     limit = await setting(db, "technician_cash_debt_limit_paise")
@@ -38,6 +40,6 @@ async def find_eligible_technicians(
         m.TechnicianProfile.status == "active", m.TechnicianProfile.is_online.is_(True),
         m.TechnicianProfile.current_location.is_not(None), m.User.deleted_at.is_(None),
         (true() if include_debt_blocked else func.coalesce(balance, 0) >= -limit),
-        m.User.status == "active", active_role, skilled, ~busy,
+        m.User.status == "active", active_role, skilled, ~busy, ~released,
     ).order_by(distance, m.TechnicianProfile.id))
     return [(profile, Decimal(str(metres))) for profile, metres in result]

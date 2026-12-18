@@ -8,6 +8,20 @@ Users with pending or revoked roles cannot act in those roles.
 
 | Resource | Action | customer | technician | admin_super | admin_dispatcher | admin_support |
 | --- | --- | --- | --- | --- | --- | --- |
+| technician | active_jobs | — | Assigned active jobs | — | — | — |
+| job | list | Own | Assigned or live offer | All | All | All |
+| job | accept | — | Own live offer | — | — | — |
+| job | release | — | Assigned before work starts | — | — | — |
+| job | waive_fee | — | — | Unpaid fee with reason | — | — |
+| catalog | view | Active catalog and areas | Active catalog and areas | Active catalog and areas | Active catalog and areas | Active catalog and areas |
+| device | register | Own installation | Own installation | Own installation | Own installation | Own installation |
+| customer | lookup | — | — | Audited phone lookup | Audited phone lookup | Audited phone lookup |
+| review | create | Own completed job | — | — | — | — |
+| complaint | create | Own | Assigned | Phone bookings | Phone bookings | Phone bookings |
+| technician | set_commission | — | — | All profiles | — | — |
+| technician | suspend | — | — | Reason required | — | — |
+| technician | set_availability | — | Own active profile | — | — | — |
+| technician | send_location | — | Own active profile | — | — | — |
 | job | work_done | — | Assigned job | All | — | — |
 | job | close_visit_only | — | Assigned job | All | — | — |
 | payment | create_online | Own | — | Phone bookings | Phone bookings | — |
@@ -27,7 +41,7 @@ Users with pending or revoked roles cannot act in those roles.
 | job | reject_offer | — | Own live offer | — | — | — |
 | job | assign | — | — | All jobs | All jobs | — |
 | job | progress | — | Assigned jobs | All jobs | — | — |
-| job | view_items | Own jobs | Assigned jobs | All | — | — |
+| job | view_items | Own jobs | Assigned jobs | All | — | Billing disputes |
 | job | approve_items | Own jobs | — | — | — | — |
 | job | cancel | Own jobs | — | All jobs | All jobs | — |
 | address | create | Own addresses | — | All | Any customer | — |
@@ -65,4 +79,24 @@ Users with pending or revoked roles cannot act in those roles.
 | POST /technicians/{id}/settlements | settlement:record |
 | GET /technicians/{id}/balance | technician:view_balance |
 | GET /technicians | technician:list |
+| POST /jobs/{job_id}/waive-fee | job:waive_fee |
+| GET /categories | catalog:view |
+| GET /categories/{category_id}/services | catalog:view |
+| GET /service-area/check | catalog:view |
+| GET /jobs | job:list |
+| POST /jobs/{job_id}/accept | job:accept |
+| POST /jobs/{job_id}/release | job:release |
+| GET /customers/lookup | customer:lookup |
+| POST /jobs/{job_id}/review | review:create |
+| POST /jobs/{job_id}/complaints | complaint:create |
+| GET /complaints | complaint:manage |
+| POST /technicians/apply | technician:apply |
+| PUT /technicians/me/availability | technician:set_availability |
+| POST /technicians/me/location | technician:send_location |
+| GET /technicians/me/jobs/active | technician:active_jobs |
+| POST /devices | device:register |
+| DELETE /devices/{device_id} | device:register |
+| PATCH /technicians/{profile_id}/commission | technician:set_commission |
+| POST /technicians/{profile_id}/suspend | technician:suspend |
+| POST /technicians/{profile_id}/reinstate | technician:suspend |
 | PATCH /settings/{key} | settings:edit |

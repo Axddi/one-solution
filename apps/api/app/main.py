@@ -10,10 +10,13 @@ from app import models as m
 from app.approvals import router as approval_router
 from app.auth import Db
 from app.domain import Conflict
+from app.operations import router as operations_router
 from app.payments import router as payment_router
 from app.settlements import router as settlement_router
 
 app = FastAPI(title="One Solution API", version="0.1.0")
+
+app.include_router(operations_router)
 app.include_router(approval_router)
 app.include_router(settlement_router)
 app.include_router(payment_router)

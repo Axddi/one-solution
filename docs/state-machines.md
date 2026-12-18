@@ -13,6 +13,9 @@ stateDiagram-v2
     awaiting_assignment --> assigned
     offered --> assigned
     assigned --> assigned: reassign
+    assigned --> awaiting_assignment: technician releases
+    en_route --> awaiting_assignment: technician releases
+    arrived --> awaiting_assignment: technician releases
     assigned --> en_route
     en_route --> arrived
     arrived --> in_progress
@@ -25,8 +28,8 @@ stateDiagram-v2
     in_progress --> closed_visit_only: free diagnosis
     arrived --> work_done: bill visit or cancellation fee
     in_progress --> work_done: bill declined visit
-    work_done --> closed_visit_only: visit payment confirmed
-    work_done --> cancelled: cancellation fee confirmed
+    work_done --> closed_visit_only: visit payment confirmed or fee waived
+    work_done --> cancelled: cancellation fee confirmed or waived
     requested --> cancelled
     awaiting_assignment --> cancelled
     offered --> cancelled
@@ -66,3 +69,5 @@ The holder can submit their own pending technician profile while acting as a cus
 The technician can request a payout for their own wallet. A super admin can request, approve, record payment or mark failure. Recording payment requires an external reference and sufficient ledger balance. The posting debits the technician and credits the platform. Requests, approvals, failures and payment recording are audited.
 
 Technician start requires verified customer consent when enabled. Customer codes, customer-app decisions and noted staff overrides preserve decision provenance. For fee-bearing closures submit completed after collection; the stored outcome determines the terminal event.
+
+Assigned technicians may release an assigned, en-route or arrived job back to awaiting assignment with a reason. A super admin may close an unpaid fee-bearing work_done job as its pending cancelled or closed_visit_only outcome by waiving the entire fee. The transition is audited and posts no ledger entries.

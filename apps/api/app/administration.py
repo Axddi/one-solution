@@ -104,6 +104,14 @@ async def transition_technician(
         membership.status = "pending"
         profile.is_online = False
         profile.rejection_reason = reason if status == "rejected" else None
+    if status == "suspended":
+        from app.background import system_transition
+        offers = select(m.JobDispatchOffer.job_id).where(m.JobDispatchOffer.technician_id==profile.id,m.JobDispatchOffer.response.is_(None))
+        for job in await db.scalars(select(m.Job).where(m.Job.id.in_(offers)).order_by(m.Job.id).with_for_update()):
+            offer = await db.scalar(select(m.JobDispatchOffer).where(m.JobDispatchOffer.job_id==job.id,m.JobDispatchOffer.technician_id==profile.id,m.JobDispatchOffer.response.is_(None)))
+            if offer and job.status=="offered":
+                offer.response,offer.responded_at="withdrawn",now()
+                system_transition(db,job,"awaiting_assignment",offer.responded_at)
     if membership.status != old_membership:
         audit(db, actor, "user:technician_role_status", membership,
               {"status": old_membership}, {"status": membership.status})

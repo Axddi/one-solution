@@ -33,3 +33,17 @@ Completion tests now explicitly lock the bill and collect cash before completion
 Customer app start consent uses POST /jobs/{id}/approve-start once arrived. A technician then starts work. Admin-super retains the existing privileged progress transition. New completion fixtures explicitly arrange customer-app consent. Approval issuance serializes on the job and counts persisted challenges in a rolling ten-minute window, preserving limits across restarts. Console SMS delivery runs only in development and test.
 
 A negative technician balance is money owed to the platform. Exactly reaching the limit permits assignment. A super admin can select a blocked technician with a recorded reason, subject to all other eligibility conditions. Percentage utilization is rounded down for display. Debt warning events are generated on postings crossing the runtime threshold, with the technician profile locked to serialize posting and assignment. Settings edits do not retroactively emit warnings.
+
+### Worker delivery and dispatch
+
+Each automatic dispatch considers previously unoffered technicians. The fifth unsuccessful offer leaves the job queued for staff. Queue alerts use time since entering the queue. Unpaid work alerts use time since work was marked done and notify super admins. Each alert marker persists for the lifetime of the job. Workers record automated status changes with a null actor instead of attributing them to a staff account.
+
+Outbox delivery is at least once. Providers receive the event UUID for deduplication if delivery succeeds before a worker loses its transaction. Five unsuccessful deliveries mark an event failed, with exponential retry delays between attempts.
+
+### Fee waiver and operational endpoints
+
+Only super admins may waive an outstanding cancellation or diagnosis fee before capture. The waiver zeroes the final amount, fee, commission and technician earnings. It makes no ledger posting because neither party received funds or incurred a debt. The status event and audit retain the reason and the original amount. Pending orders are invalidated.
+
+Job lists use UUID keyset pagination. Staff lookup and location submissions each allow 30 requests per acting user per minute. Dispatcher catalog responses omit monetary amounts. Manual releases return to the queue for staff review.
+
+Job numbers derive their calendar year from PostgreSQL's Asia/Kolkata timezone rules. This keeps the same year boundary on hosts with and without local timezone data. The booking timestamp remains UTC.

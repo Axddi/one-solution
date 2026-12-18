@@ -102,10 +102,13 @@ async def consume(db, job: m.Job, body: Code, purpose: str, item_id: UUID | None
         or row.job_id != job.id
         or row.item_id != item_id
         or row.purpose != purpose
-        or row.consumed_at
-        or row.expires_at <= now()
-        or row.attempts >= 5
     ):
+        return False
+    if row.consumed_at:
+        if hmac.compare_digest(row.code_hash, digest("approval", f"{row.id}:{body.code}")):
+            raise HTTPException(403, "Approval code already consumed")
+        return False
+    if row.expires_at <= now() or row.attempts >= 5:
         return False
     row.attempts += 1
     if not hmac.compare_digest(row.code_hash, digest("approval", f"{row.id}:{body.code}")):

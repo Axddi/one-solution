@@ -14,6 +14,16 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  worker:
+    build: ../apps/api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://one_solution:${POSTGRES_PASSWORD:-local_only}@db:5432/one_solution
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
   redis:
     image: redis:7-alpine
     ports:

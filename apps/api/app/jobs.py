@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from geoalchemy2 import Geometry
 from geoalchemy2.functions import ST_X, ST_Y, ST_Covers
-from sqlalchemy import cast, select
+from sqlalchemy import DateTime, Integer, cast, extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
@@ -34,7 +34,7 @@ JOB_TRANSITIONS = {
 }
 JOB_TIMESTAMPS = {
     "work_done": "work_done_at", "closed_visit_only": "closed_visit_only_at",
-    "assigned": "assigned_at", "en_route": "en_route_at", "arrived": "arrived_at",
+    "awaiting_assignment": "queued_at", "assigned": "assigned_at", "en_route": "en_route_at", "arrived": "arrived_at",
     "in_progress": "started_at", "awaiting_customer_approval": "approval_requested_at",
     "completed": "completed_at", "cancelled": "cancelled_at",
 }
@@ -82,9 +82,12 @@ async def create_job(
     ).order_by(m.ServicePrice.effective_from.desc()).limit(1))
     if price is None:
         raise Conflict("Service has no current price")
-    sequence = (await db.scalars(select(m.job_number_sequence.next_value()))).one()
+    sequence, local_year = (await db.execute(select(
+        m.job_number_sequence.next_value(),
+        cast(extract("year", func.timezone("Asia/Kolkata", cast(at, DateTime(timezone=True)))), Integer),
+    ))).one()
     job = m.Job(
-        job_number=f"OS-{at.year}-{sequence:06d}", category_id=service.category_id,
+        job_number=f"OS-{local_year}-{sequence:06d}", category_id=service.category_id,
         customer_id=customer_id, address_id=address_id, service_id=service_id,
         source=source, payment_method=payment_method, problem_notes=problem_notes,
         scheduled_for=scheduled_for, created_by_user_id=actor.user_id,

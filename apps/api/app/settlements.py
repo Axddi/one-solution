@@ -81,7 +81,7 @@ async def balance(profile_id: UUID, db: Db, actor: ActiveActor):
 
 
 @router.get("/technicians")
-async def list_technicians(db: Db, actor: ActiveActor, debt_blocked: bool | None = None):
+async def list_technicians(db: Db, actor: ActiveActor, debt_blocked: bool | None = None,status: str|None=None,online: bool|None=None,rating: float|None=None,skill: UUID|None=None):
     require(actor, "technician:list")
     balances = table("technician_balance", column("technician_id"), column("balance_paise"))
     amount = func.coalesce(balances.c.balance_paise, 0)
@@ -89,12 +89,21 @@ async def list_technicians(db: Db, actor: ActiveActor, debt_blocked: bool | None
     query = select(m.TechnicianProfile, amount).outerjoin(
         balances, balances.c.technician_id == m.TechnicianProfile.id
     )
+    if status:
+        query=query.where(m.TechnicianProfile.status==status)
+    if online is not None:
+        query=query.where(m.TechnicianProfile.is_online==online)
+    if rating is not None:
+        query=query.where(m.TechnicianProfile.rating_avg>=rating)
+    if skill:
+        query=query.where(m.TechnicianProfile.id.in_(select(m.TechnicianSkill.technician_id).where(m.TechnicianSkill.category_id==skill,m.TechnicianSkill.verified)))
     if debt_blocked is not None:
         query = query.where(amount < -limit if debt_blocked else amount >= -limit)
     return [
         {
             "id": profile.id,
             "name": profile.display_name,
+            "rating":profile.rating_avg,
             "status": profile.status,
             "is_online": profile.is_online,
             "debt_blocked": value < -limit,

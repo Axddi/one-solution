@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
 from app.auth import ActiveActor, Db, require_permission
+from app.background import auto_dispatch
 from app.domain import Conflict, audit, now
 from app.jobs import create_job, lock_job, transition_job
 from app.permissions import CUSTOMER, DISPATCH, SUPER, SUPPORT, TECH
@@ -181,6 +182,7 @@ async def book(body: Booking, db: Db, actor: ActiveActor) -> dict[str, Any]:
         db, actor, customer_id=body.customer_id or actor.user_id,
         **body.model_dump(exclude={"customer_id"}),
     )
+    await auto_dispatch(db, job, now())
     return job_data(job, actor)
 
 
@@ -210,6 +212,7 @@ async def reject_offer(job_id: UUID, db: Db, actor: ActiveActor) -> dict[str, st
     job = await lock_job(db, job_id)
     await require_job_view(db, actor, job)
     await transition_job(db, job, "awaiting_assignment", actor, reject_offer=True)
+    await auto_dispatch(db, job, now())
     return {"status": job.status}
 
 

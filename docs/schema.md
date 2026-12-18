@@ -10,7 +10,18 @@ erDiagram
     technician_profiles ||--o{ cash_settlements : technician_id
     users ||--o{ cash_settlements : recorded_by
     service_areas
-    outbox_events
+    jobs {
+        timestamptz queued_at
+        timestamptz stuck_alerted_at
+        timestamptz work_done_alerted_at
+        timestamptz manual_dispatch_at
+    }
+    technician_profiles {
+        integer release_count
+    }
+    outbox_events {
+        timestamptz failed_at
+    }
     settings
     app_config
     users ||--o{ user_roles : "user_id"
@@ -38,7 +49,7 @@ erDiagram
     technician_profiles ||--o{ technician_location_pings : "technician_id"
     jobs |o--o{ technician_location_pings : "job_id"
     jobs ||--o{ job_status_events : "job_id"
-    users ||--o{ job_status_events : "actor_user_id"
+    users |o--o{ job_status_events : "actor_user_id"
     jobs ||--o{ job_dispatch_offers : "job_id"
     technician_profiles ||--o{ job_dispatch_offers : "technician_id"
     jobs ||--o{ job_items : "job_id"
@@ -125,3 +136,7 @@ Jobs track work_done_at, closed_visit_only_at, pending_outcome and cancellation_
 Approval codes persist job, optional item, purpose, keyed hash, expiry, attempts, consumption, recipient phone and issuer. Jobs record start_approved_via. Items record approved_via, decision_note and decided_by.
 
 Cash settlements are immutable confirmations with technician, amount_paise, method, reference, note, recorded_by and unique idempotency_key. The balanced ledger transaction is identified by settlement:{id}.
+
+The worker revision adds `jobs.queued_at`, `stuck_alerted_at`, `work_done_alerted_at` and `manual_dispatch_at` to track queue entry and deduplicate alerts. Automated job status events have a nullable actor. Outbox rows record exhausted deliveries in `failed_at`.
+
+Technician profiles count pre-work releases in `release_count`. Jobs have an index on status and creation time. The open-offer expiry index includes only offers without a response. Ping retention uses the recorded-time index. Approval lookups use the existing leading job ID in the job/purpose/creation-time index. The operational index tests run EXPLAIN with sequential scans disabled to verify that each access path is available on small fixtures.

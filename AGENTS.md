@@ -11,3 +11,7 @@
 - Keep third-party delivery and payment work behind interfaces. Changes to app placeholders require an explicit UI task.
 
 - Lock the bill at work_done, require matching collection before posting and bind approval codes to job, purpose and item. Serialize debt checks on the technician profile and record settlements as immutable balanced postings.
+
+- Use the Asia/Kolkata calendar year for job numbers and UTC instants for event timestamps.
+- Lock jobs before offer changes. Worker batches claim work with FOR UPDATE SKIP LOCKED. Outbox consumers deduplicate deliveries by event UUID.
+- Fee waivers require super-admin authorization, an audit reason and zero ledger postings. Keep dispatcher responses free of monetary amounts.

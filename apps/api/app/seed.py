@@ -37,6 +37,11 @@ DEFAULTS = {
     "require_job_start_code": True,
     "technician_cash_debt_limit_paise": 300000,
     "technician_cash_debt_warn_percent": 80,
+    "auto_dispatch_enabled": True,
+    "max_dispatch_attempts": 5,
+    "stuck_job_minutes": 10,
+    "work_done_stuck_minutes": 60,
+    "location_ping_retention_days": 60,
     "warranty_days": 7,
 }
 PRICE_START = datetime(2025, 1, 1, tzinfo=UTC)
