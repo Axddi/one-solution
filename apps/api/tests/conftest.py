@@ -64,10 +64,12 @@ async def marketplace(
 ) -> Marketplace:
     customer = await make_user(db, "customer")
     admin = await make_user(db, "admin_super")
-    category = (await db.scalars(select(m.ServiceCategory).order_by(
-        m.ServiceCategory.sort_order
-    ).limit(1))).one()
-    service = (await db.scalars(select(m.Service).where(m.Service.category_id == category.id))).one()
+    category = (await db.scalars(select(m.ServiceCategory).where(
+        m.ServiceCategory.name_en == "AC repair & service"
+    ))).one()
+    service = (await db.scalars(select(m.Service).where(
+        m.Service.category_id == category.id, m.Service.name_en == "Not cooling"
+    ))).one()
     address = m.Address(
         user_id=customer.id, label="Home", line1="Test address", city="Delhi", pincode="110001",
         location="SRID=4326;POINT(77.15 28.62)",

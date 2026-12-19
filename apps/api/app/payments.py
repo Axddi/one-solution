@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -153,7 +153,10 @@ class SettingValue(BaseModel):
 async def edit_setting(key: str, body: SettingValue, db: Db, actor: ActiveActor):
     require(actor, "settings:edit")
     default = DEFAULTS.get(key)
-    if type(default) not in (bool, int) or type(body.value) is not type(default):
+    optional_integer = key in {"max_commission_paise", "new_technician_commission_bps"}
+    if (type(default) not in (bool, int) and not optional_integer) or (
+        type(body.value) is not type(default) and not (optional_integer and (body.value is None or type(body.value) is int))
+    ):
         raise HTTPException(422, "Unsupported setting or value type")
     if isinstance(body.value, int) and not 0 <= body.value <= 10**12:
         raise HTTPException(422, "Setting out of range")
@@ -167,7 +170,22 @@ async def edit_setting(key: str, body: SettingValue, db: Db, actor: ActiveActor)
         raise HTTPException(422, "Positive value required")
     if key == "global_commission_bps" and isinstance(body.value, int) and body.value > 10000:
         raise HTTPException(422, "Invalid commission")
-    row = (await db.scalars(select(m.Setting).where(m.Setting.key == key).with_for_update())).one()
+    if key == "new_technician_commission_bps" and isinstance(body.value, int) and body.value > 5000:
+        raise HTTPException(422, "Introductory commission must be at most 5000 bps")
+    if key in {"min_commission_paise", "max_commission_paise"}:
+        rows = (await db.scalars(select(m.Setting).where(m.Setting.key.in_((
+            "min_commission_paise", "max_commission_paise"
+        ))).order_by(m.Setting.key).with_for_update())).all()
+        values = {record.key: record.value for record in rows}
+        other_key = "max_commission_paise" if key == "min_commission_paise" else "min_commission_paise"
+        other = cast(int | None, values[other_key])
+        minimum = cast(int, body.value) if key == "min_commission_paise" else cast(int, other)
+        maximum = cast(int | None, body.value) if key == "max_commission_paise" else other
+        if maximum is not None and maximum < minimum:
+            raise HTTPException(422, "Maximum commission must be at least minimum")
+        row = next(record for record in rows if record.key == key)
+    else:
+        row = (await db.scalars(select(m.Setting).where(m.Setting.key == key).with_for_update())).one()
     audit(db, actor, "settings:edit", row, {"value": row.value}, {"value": body.value})
     row.value = body.value
     return {"key": key, "value": row.value}

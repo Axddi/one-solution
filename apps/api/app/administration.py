@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
-from app.commission import commission_amount
 from app.domain import Conflict, audit, now, setting
 from app.jobs import lock_job
 from app.ledger import post_transfer
@@ -198,6 +197,7 @@ async def transition_payout(
 
 async def record_refund(
     db: AsyncSession, actor: Actor, payment_id: UUID, amount_paise: int, reference: str,
+    *, refund_booking_fee: bool = False,
 ) -> m.Payment:
     require(actor, "refund:issue_small")
     payment = await db.get(m.Payment, payment_id)
@@ -213,7 +213,7 @@ async def record_refund(
     ))).all()
     for refund in refunds:
         if refund.reference == reference:
-            if refund.amount_paise != amount_paise:
+            if refund.amount_paise != amount_paise or bool(refund.booking_fee_paise) != refund_booking_fee:
                 raise Conflict("Refund reference already used with different amount")
             return payment
     if (
@@ -229,15 +229,23 @@ async def record_refund(
             raise HTTPException(403, "Support refund limit exceeded")
     if total > payment.amount_paise:
         raise Conflict("Refund exceeds captured payment")
-    commission = (
-        commission_amount(total, job.commission_bps_applied)
-        - commission_amount(old, job.commission_bps_applied)
-    )
+    prior_fee = sum(refund.booking_fee_paise for refund in refunds)
+    fee = job.booking_fee_paise - prior_fee if refund_booking_fee else 0
+    if refund_booking_fee and (fee <= 0 or amount_paise < fee):
+        raise Conflict("Booking fee is already refunded or exceeds this refund")
+    service_total = job.final_amount_paise - job.booking_fee_paise
+    old_service = old - prior_fee
+    new_service = old_service + amount_paise - fee
+    if new_service > service_total:
+        raise Conflict("Refund exceeds refundable service amount")
+    commission = (job.commission_amount_paise * new_service + service_total // 2) // service_total - (
+        job.commission_amount_paise * old_service + service_total // 2
+    ) // service_total if service_total else 0
     cash = payment.method == "cash"
     await post_transfer(
         db, actor, technician_id=job.assigned_technician_id,
         technician_direction="credit" if cash else "debit",
-        amount_paise=commission if cash else amount_paise - commission,
+        amount_paise=commission + fee if cash else amount_paise - fee - commission,
         entry_type="refund", reference=f"refund:{payment.id}:{reference}", job_id=job.id,
         payment_id=payment.id,
     )
@@ -245,6 +253,7 @@ async def record_refund(
         payment.status = job.payment_status = "refunded"
     db.add(m.PaymentRefund(
         payment_id=payment_id, recorded_by=actor.user_id, amount_paise=amount_paise,
+        booking_fee_paise=fee,
         reference=reference,
     ))
     audit(db, actor, "refund:record", payment, {"refunded_paise": old},

@@ -102,7 +102,7 @@ def job_data(job: m.Job, actor: Actor) -> dict[str, Any]:
         data.update({field: getattr(job, field) for field in JOB_MONEY_FIELDS})
     if actor.role == CUSTOMER:
         data.update({field: getattr(job, field) for field in JOB_MONEY_FIELDS if field not in {
-            "commission_bps_applied", "commission_amount_paise", "technician_earning_paise",
+            "commission_bps_applied", "commission_rule_applied", "commission_amount_paise", "technician_earning_paise",
         }})
     if actor.role == TECH and job.status == "work_done":
         data["final_amount_paise"] = job.final_amount_paise

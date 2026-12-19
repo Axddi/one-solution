@@ -51,6 +51,7 @@ async def waive(job_id: UUID, body: Waiver, db: Db, actor: ActiveActor):
     job.status = job.pending_outcome
     setattr(job, job.status + "_at", now())
     job.final_amount_paise = 0
+    job.booking_fee_paise = 0
     job.cancellation_fee_paise = 0
     job.commission_amount_paise = 0
     job.technician_earning_paise = 0

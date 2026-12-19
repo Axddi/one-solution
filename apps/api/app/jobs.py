@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as m
 from app.auth import digest
-from app.commission import CommissionRules, commission_amount, resolve_commission_bps
+from app.commission import CommissionRules, commission_amount, resolve_commission_rule
 from app.dispatch import find_eligible_technicians
 from app.domain import Conflict, audit, now, setting
 from app.ledger import post_transfer, technician_balance
@@ -303,6 +303,9 @@ async def lock_price(db: AsyncSession, job: m.Job) -> None:
     )
     if job.final_amount_paise < 0:
         raise Conflict("Discount exceeds job total")
+    if not job.pending_outcome:
+        job.booking_fee_paise = await setting(db, "customer_booking_fee_paise")
+        job.final_amount_paise += job.booking_fee_paise
 
 
 async def complete_job(db: AsyncSession, job: m.Job, actor: Actor, at: datetime) -> None:
@@ -314,12 +317,20 @@ async def complete_job(db: AsyncSession, job: m.Job, actor: Actor, at: datetime)
     category = (await db.scalars(select(m.ServiceCategory).where(
         m.ServiceCategory.id == job.category_id
     ))).one()
-    bps = resolve_commission_bps(technician, CommissionRules(
-        category.default_commission_bps, await setting(db, "global_commission_bps")
+    completed = await db.scalar(select(func.count()).select_from(m.Job).where(
+        m.Job.assigned_technician_id == technician.id, m.Job.status == "completed"
+    ))
+    bps, job.commission_rule_applied = resolve_commission_rule(technician, CommissionRules(
+        category.default_commission_bps, await setting(db, "global_commission_bps"),
+        await setting(db, "new_technician_commission_bps"),
+        await setting(db, "new_technician_window_days"),
+        await setting(db, "new_technician_window_jobs"), at, int(completed or 0),
     ))
     job.commission_bps_applied = bps
-    job.commission_amount_paise = commission_amount(job.final_amount_paise, bps)
-    job.technician_earning_paise = job.final_amount_paise - job.commission_amount_paise
+    commissionable = job.final_amount_paise - job.booking_fee_paise
+    job.commission_amount_paise = commission_amount(commissionable, bps,
+        await setting(db, "min_commission_paise"), await setting(db, "max_commission_paise"))
+    job.technician_earning_paise = commissionable - job.commission_amount_paise
     if not job.pending_outcome:
         job.warranty_until = at + timedelta(days=await setting(db, "warranty_days"))
     payment = await capture_for_completion(db, job)
@@ -328,7 +339,7 @@ async def complete_job(db: AsyncSession, job: m.Job, actor: Actor, at: datetime)
         cash = job.payment_method == "cash"
         await post_transfer(
             db, actor, technician_id=technician.id, technician_direction="debit" if cash else "credit",
-            amount_paise=job.commission_amount_paise if cash else job.technician_earning_paise,
+            amount_paise=(job.commission_amount_paise + job.booking_fee_paise) if cash else job.technician_earning_paise,
             entry_type="commission" if cash else "job_earning", reference=f"job:{job.id}:complete",
             job_id=job.id, payment_id=payment.id,
         )

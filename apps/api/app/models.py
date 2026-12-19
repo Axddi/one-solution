@@ -308,6 +308,8 @@ class Job(Mutable, Base):
         CheckConstraint("final_amount_paise >= 0", name="ck_jobs_final_amount_paise"),
         CheckConstraint("commission_bps_applied BETWEEN 0 AND 10000", name="ck_jobs_commission_bps_applied"),
         CheckConstraint("commission_amount_paise >= 0", name="ck_jobs_commission_amount_paise"),
+        CheckConstraint("booking_fee_paise >= 0", name="ck_jobs_booking_fee_paise"),
+        CheckConstraint("commission_rule_applied IS NULL OR commission_rule_applied IN ('technician_override', 'new_technician', 'category', 'global')", name="ck_jobs_commission_rule_applied"),
         CheckConstraint("technician_earning_paise >= 0", name="ck_jobs_technician_earning_paise"),
         CheckConstraint("payment_method IN ('cash', 'online')", name="ck_jobs_payment_method"),
         CheckConstraint("payment_status IN ('unpaid', 'partial', 'paid', 'refunded')", name="ck_jobs_payment_status"),
@@ -334,6 +336,8 @@ class Job(Mutable, Base):
     extra_charges_total_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     discount_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     final_amount_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    booking_fee_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    commission_rule_applied: Mapped[str | None]
     commission_bps_applied: Mapped[int | None]
     commission_amount_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     technician_earning_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
@@ -511,6 +515,7 @@ class PaymentRefund(Created, Base):
     __tablename__ = "payment_refunds"
     __table_args__ = (
         CheckConstraint("amount_paise > 0", name="ck_payment_refunds_amount_paise"),
+        CheckConstraint("booking_fee_paise >= 0 AND booking_fee_paise <= amount_paise", name="ck_payment_refunds_booking_fee_paise"),
         UniqueConstraint("payment_id", "reference", name="uq_payment_refunds_payment_reference"),
     )
     payment_id: Mapped[UUID] = mapped_column(
@@ -520,6 +525,7 @@ class PaymentRefund(Created, Base):
         ForeignKey("users.id", name="fk_payment_refunds_recorded_by", ondelete="RESTRICT")
     )
     amount_paise: Mapped[int] = mapped_column(BigInteger)
+    booking_fee_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     reference: Mapped[str]
 
 

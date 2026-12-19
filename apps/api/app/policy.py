@@ -11,6 +11,7 @@ from app.permissions import CUSTOMER, PERMISSIONS, TECH
 JOB_MONEY_FIELDS = (
     "cancellation_fee_paise", "visit_fee_paise", "quoted_amount_paise", "extra_charges_total_paise",
     "discount_paise", "final_amount_paise", "commission_bps_applied",
+    "booking_fee_paise", "commission_rule_applied",
     "commission_amount_paise", "technician_earning_paise", "payment_method", "payment_status",
 )
 

@@ -48,6 +48,7 @@ class PriceChange(BaseModel):
 class Refund(BaseModel):
     amount_paise: PositivePaise
     reference: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
+    refund_booking_fee: bool = False
 
 
 class PayoutRequest(BaseModel):
@@ -136,7 +137,8 @@ async def payment_info(payment_id: UUID, db: Db, actor: ActiveActor) -> dict[str
 
 @router.post("/payments/{payment_id}/refunds", status_code=201)
 async def refund(payment_id: UUID, body: Refund, db: Db, actor: ActiveActor) -> dict[str, str]:
-    result = await record_refund(db, actor, payment_id, body.amount_paise, body.reference)
+    result = await record_refund(db, actor, payment_id, body.amount_paise, body.reference,
+                                 refund_booking_fee=body.refund_booking_fee)
     return {"status": result.status}
 
 
